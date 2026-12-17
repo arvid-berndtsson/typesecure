@@ -16,11 +16,21 @@ import type { StringDetection } from "./detectors/types";
 const DEFAULT_SUSPICIOUS_KEY =
   /pass(word)?|pwd|secret|token|api[_-]?key|auth|bearer|cookie|session|private[_-]?key|ssh|credential/i;
 
+/** A named group of detection rules: `all`, `core`, `compliance` or `cloud-keys`. */
 export type DetectorPack = "all" | "core" | "compliance" | "cloud-keys";
+/** A coarse confidence level for a finding: `low`, `medium` or `high`. */
 export type ConfidenceBand = "low" | "medium" | "high";
+/** What to do about a finding: `info`, `review` or `block`. */
 export type FindingAction = "info" | "review" | "block";
+/** How scanning may change files: `none`, `in-place` or `sanitized-copy`. */
 export type FixMode = "none" | "in-place" | "sanitized-copy";
 
+/**
+ * One sensitive value found by a scan.
+ *
+ * `fingerprint` is a stable hash used for baselines; `path` is the location inside
+ * the scanned value and `filePath`/`start`/`end` locate it in a file.
+ */
 export type ClassificationFinding = Readonly<{
   fingerprint: string;
   kind: DataClassification | "unknown";
@@ -36,6 +46,7 @@ export type ClassificationFinding = Readonly<{
   isNew?: boolean;
 }>;
 
+/** Counts of findings by kind, confidence band and recommended action. */
 export type ScanSummary = Readonly<{
   totalFindings: number;
   byKind: Record<DataClassification | "unknown", number>;
@@ -43,6 +54,11 @@ export type ScanSummary = Readonly<{
   byAction: Record<FindingAction, number>;
 }>;
 
+/**
+ * The result of {@linkcode scanDirectory}.
+ *
+ * `blockingFindings` are the findings that should fail a CI run.
+ */
 export type ScanReport = Readonly<{
   scannedPaths: string[];
   scannedFiles: number;
@@ -53,6 +69,7 @@ export type ScanReport = Readonly<{
   summary: ScanSummary;
 }>;
 
+/** Options for {@linkcode classifyDeep}. */
 export type ClassifyDeepOptions = Readonly<
   StringDetectionOptions & {
     maxDepth?: number;
@@ -66,6 +83,7 @@ export type ClassifyDeepOptions = Readonly<
   }
 >;
 
+/** Options for {@linkcode scanText}. */
 export type ScanTextOptions = Readonly<
   StringDetectionOptions & {
     minConfidence?: number;
@@ -77,6 +95,7 @@ export type ScanTextOptions = Readonly<
   }
 >;
 
+/** Options for {@linkcode scanFile}, including how to fix findings. */
 export type ScanFileOptions = Readonly<
   ScanTextOptions & {
     encoding?: "utf8";
@@ -86,6 +105,7 @@ export type ScanFileOptions = Readonly<
   }
 >;
 
+/** Options for {@linkcode scanDirectory}, including baselines and file filters. */
 export type ScanDirectoryOptions = Readonly<
   ScanFileOptions & {
     includeExtensions?: readonly string[];
@@ -97,10 +117,12 @@ export type ScanDirectoryOptions = Readonly<
   }
 >;
 
+/** A set of finding fingerprints that are already known and should be ignored. */
 export type Baseline = Readonly<{
   fingerprints: ReadonlySet<string>;
 }>;
 
+/** The JSON form of a {@linkcode Baseline}, as stored in a baseline file. */
 export type BaselineSerializable = Readonly<{
   fingerprints: string[];
 }>;
@@ -258,6 +280,15 @@ function toFinding(
   };
 }
 
+/**
+ * Walks an in-memory value and reports sensitive data found in it.
+ *
+ * Finds classified values, suspicious keys and secret-looking strings at any depth.
+ *
+ * @param value Any value, such as a request body or a config object.
+ * @param options Scan settings.
+ * @returns The findings, each with the path where it was found.
+ */
 export function classifyDeep(
   value: unknown,
   options?: ClassifyDeepOptions,
@@ -369,6 +400,17 @@ export function classifyDeep(
   return findings;
 }
 
+/**
+ * Scans a string for sensitive data.
+ *
+ * ```ts
+ * const { findings, redactedText } = scanText("token=abc123");
+ * ```
+ *
+ * @param value The text to scan.
+ * @param options Scan settings.
+ * @returns The findings and a copy of the text with them redacted.
+ */
 export function scanText(
   value: string,
   options?: ScanTextOptions,
@@ -414,6 +456,16 @@ export function scanText(
   return { findings, redactedText };
 }
 
+/**
+ * Scans one text file and optionally fixes it.
+ *
+ * Binary files are skipped. With `fixMode: "in-place"` the file is rewritten; with
+ * `"sanitized-copy"` a redacted copy is written to `outputDir`.
+ *
+ * @param filePath Path of the file to scan.
+ * @param options Scan and fix settings.
+ * @returns The findings, whether the file was fixed and the redacted text.
+ */
 export async function scanFile(
   filePath: string,
   options?: ScanFileOptions,
@@ -540,6 +592,12 @@ function summarize(findings: readonly ClassificationFinding[]): ScanSummary {
   return summary;
 }
 
+/**
+ * Creates a {@linkcode Baseline} from the current findings.
+ *
+ * @param findings Findings to accept as known.
+ * @returns A baseline of their fingerprints.
+ */
 export function createBaseline(
   findings: readonly ClassificationFinding[],
 ): Baseline {
@@ -548,12 +606,26 @@ export function createBaseline(
   };
 }
 
+/**
+ * Converts a {@linkcode Baseline} into a JSON-friendly object.
+ *
+ * @param baseline The baseline to serialize.
+ * @returns An object you can pass to `JSON.stringify`.
+ */
 export function serializeBaseline(baseline: Baseline): BaselineSerializable {
   return {
     fingerprints: [...baseline.fingerprints],
   };
 }
 
+/**
+ * Parses the JSON text of a baseline file.
+ *
+ * Invalid or empty input yields an empty baseline.
+ *
+ * @param input The JSON text.
+ * @returns The parsed {@linkcode Baseline}.
+ */
 export function parseBaseline(input: string): Baseline {
   const parsed = JSON.parse(input) as unknown;
   if (!parsed || typeof parsed !== "object") {
@@ -574,6 +646,14 @@ export function parseBaseline(input: string): Baseline {
   };
 }
 
+/**
+ * Marks each finding as new or already known.
+ *
+ * @param findings The findings to compare.
+ * @param baseline The known findings.
+ * @param newOnly If `true`, return only the new findings.
+ * @returns The findings with `isNew` set.
+ */
 export function applyBaselineDiff(
   findings: readonly ClassificationFinding[],
   baseline: Baseline,
@@ -588,6 +668,16 @@ export function applyBaselineDiff(
   return withFlags.filter((f) => f.isNew);
 }
 
+/**
+ * Scans files and directories for sensitive data.
+ *
+ * This is what `typesecure scan` runs. Common build and VCS folders (such as
+ * `node_modules` and `.git`) are skipped.
+ *
+ * @param inputPaths Files or directories to scan.
+ * @param options Scan, fix and baseline settings.
+ * @returns A {@linkcode ScanReport}.
+ */
 export async function scanDirectory(
   inputPaths: readonly string[],
   options?: ScanDirectoryOptions,

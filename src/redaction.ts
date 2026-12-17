@@ -13,6 +13,7 @@ import type { StringDetection, StringDetector } from "./detectors/types";
 
 export type { StringDetection, StringDetector } from "./detectors/types";
 
+/** Options for {@linkcode redact}, {@linkcode redactText} and {@linkcode safeJsonStringify}. */
 export type RedactOptions = Readonly<{
   /**
    * If true, redact values for suspicious keys even if they aren't classified.
@@ -69,6 +70,21 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   );
 }
 
+/**
+ * Returns a deep copy of `value` with classified values and suspicious data masked.
+ *
+ * Classified values, values under suspicious keys (such as `password` or `token`)
+ * and strings that look like secrets are replaced by a placeholder such as
+ * `[REDACTED:secret]`. The input is never mutated.
+ *
+ * ```ts
+ * console.log(redact({ user: "ann", password: secretText("hunter2") }));
+ * ```
+ *
+ * @param value Any value, including nested objects and arrays.
+ * @param options Redaction settings.
+ * @returns A redacted copy with the same shape as the input.
+ */
 export function redact<T>(value: T, options?: RedactOptions): T {
   const guessByKey = options?.guessByKey ?? true;
   const guessByValue = options?.guessByValue ?? true;
@@ -143,6 +159,13 @@ export function redact<T>(value: T, options?: RedactOptions): T {
   return walk(value, 0) as T;
 }
 
+/**
+ * Finds sensitive spans inside a string without changing it.
+ *
+ * @param value The text to inspect.
+ * @param options Which detectors to run and the minimum confidence.
+ * @returns The detections, each with a start/end range, kind and confidence.
+ */
 export function detectText(
   value: string,
   options?: Pick<
@@ -153,6 +176,13 @@ export function detectText(
   return collectStringDetections(value, { depth: 0 }, options);
 }
 
+/**
+ * Replaces sensitive spans inside a string with placeholders.
+ *
+ * @param value The text to redact.
+ * @param options Which detectors to run and how to format placeholders.
+ * @returns The redacted text.
+ */
 export function redactText(
   value: string,
   options?: Pick<
@@ -172,6 +202,14 @@ export function redactText(
   return applyDetectionsToString(value, detections, placeholder);
 }
 
+/**
+ * `JSON.stringify` that redacts the value first, so secrets never reach the output.
+ *
+ * @param value Any value.
+ * @param options Redaction settings.
+ * @param space Indentation passed to `JSON.stringify`.
+ * @returns The JSON string of the redacted value.
+ */
 export function safeJsonStringify(
   value: unknown,
   options?: RedactOptions,

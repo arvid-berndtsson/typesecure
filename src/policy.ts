@@ -5,14 +5,26 @@ import {
 } from "./classification";
 import { redact, type RedactOptions } from "./redaction";
 
+/** A boundary that data can cross: `log`, `network`, `storage` or `analytics`. */
 export type PolicyAction = "log" | "network" | "storage" | "analytics";
 
+/**
+ * The result of checking data against a {@linkcode Policy}.
+ *
+ * When `allowed` is `false`, `reason` explains why and `detectedKinds` lists
+ * the classifications that were found.
+ */
 export type PolicyDecision = Readonly<{
   allowed: boolean;
   reason?: string;
   detectedKinds?: DataClassification[];
 }>;
 
+/**
+ * Rules that say which {@linkcode DataClassification} kinds may cross which {@linkcode PolicyAction}.
+ *
+ * Use {@linkcode defaultPolicy} for a safe starting point.
+ */
 export type Policy = Readonly<{
   name: string;
   allow: Record<PolicyAction, ReadonlySet<DataClassification>>;
@@ -51,6 +63,15 @@ function detectedKindsDeep(
   return [...kinds];
 }
 
+/**
+ * Creates the default policy.
+ *
+ * - `log` and `analytics`: public data only (and values are redacted first)
+ * - `network`: public data and tokens
+ * - `storage`: every kind
+ *
+ * @returns The default {@linkcode Policy}.
+ */
 export function defaultPolicy(): Policy {
   const allow = {
     log: new Set<DataClassification>(["public"]),
@@ -73,6 +94,14 @@ export function defaultPolicy(): Policy {
   };
 }
 
+/**
+ * Checks data against a policy without throwing.
+ *
+ * @param policy The policy to apply.
+ * @param action The boundary the data is about to cross.
+ * @param data Any value; classified values are found at any depth.
+ * @returns A {@linkcode PolicyDecision}.
+ */
 export function decide(
   policy: Policy,
   action: PolicyAction,
@@ -93,6 +122,18 @@ export function decide(
   return { allowed: true, detectedKinds: detected };
 }
 
+/**
+ * Throws if the policy does not allow the data to cross the boundary.
+ *
+ * ```ts
+ * assertAllowed(defaultPolicy(), "log", { password: secretText("x") }); // throws
+ * ```
+ *
+ * @param policy The policy to apply.
+ * @param action The boundary the data is about to cross.
+ * @param data Any value.
+ * @throws If the decision is not allowed.
+ */
 export function assertAllowed(
   policy: Policy,
   action: PolicyAction,
@@ -104,6 +145,7 @@ export function assertAllowed(
   }
 }
 
+/** A record of one policy decision, as returned by {@linkcode audit}. */
 export type AuditEvent = Readonly<{
   at: number;
   policy: string;
@@ -111,6 +153,14 @@ export type AuditEvent = Readonly<{
   decision: PolicyDecision;
 }>;
 
+/**
+ * Evaluates a policy decision and returns it as a timestamped {@linkcode AuditEvent}.
+ *
+ * @param policy The policy to apply.
+ * @param action The boundary the data is about to cross.
+ * @param data Any value.
+ * @returns The audit event; it never throws.
+ */
 export function audit(
   policy: Policy,
   action: PolicyAction,
