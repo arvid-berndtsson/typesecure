@@ -11,7 +11,7 @@ import {
   scanText,
   createBaseline,
   applyBaselineDiff,
-} from "../src";
+} from "../src/node";
 import { runScanCli } from "../src/cli";
 
 describe("Scanner", () => {

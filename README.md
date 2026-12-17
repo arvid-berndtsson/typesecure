@@ -12,7 +12,7 @@ You “type” your data as `public | pii | secret | token | credential`, and `t
 - **Runtime validation**: Zod-backed constructors (`secretText()`, `piiText()`, ...).
 - **Redaction**: `redact()` and `safeJsonStringify()` prevent secret/PII leakage.
 - **Policy enforcement**: `defaultPolicy()`, `assertAllowed()`, `audit()` help block unsafe crossings.
-- **Classification and scanning**: `classifyDeep()`, `scanText()`, `scanFile()`, `scanDirectory()` for logs/files.
+- **Classification and scanning**: `classifyDeep()` and `scanText()` everywhere; `scanFile()` and `scanDirectory()` (from `typesecure/node`) for logs/files.
 - **CLI scanning**: `typesecure scan` with baseline diff, CI exit codes, and autofix modes.
 
 ## Good for / Use when
@@ -29,7 +29,7 @@ You “type” your data as `public | pii | secret | token | credential`, and `t
 
 ## Installation
 
-Requires Node.js `>=18.18.0`.
+Runs on **Node.js (`>=18.18.0`), Deno, Bun, Cloudflare Workers and browsers**. The main entry point (`typesecure`) uses no Node built-ins and is safe to bundle for any of them. The file-system scanners live in a separate entry point, `typesecure/node`, which needs `node:fs` (Node.js, Deno, Bun).
 
 ```bash
 # Using npm
@@ -160,10 +160,17 @@ const out = redact(
 
 ### Classification & Scanning
 
+```typescript
+// Portable: Node, Deno, Bun, Workers, browsers
+import { scanText, classifyDeep } from "typesecure";
+// Needs the file system: Node, Deno, Bun
+import { scanDirectory, scanFile } from "typesecure/node";
+```
+
 - `classifyDeep(value, options)` returns structured findings with path/kind/confidence/source.
 - `scanText(value, options)` scans plain text and returns findings plus redacted text.
-- `scanFile(filePath, options)` scans one file with optional fix mode.
-- `scanDirectory(paths, options)` scans recursively with extension filters, baseline diff, and block findings.
+- `scanFile(filePath, options)` scans one file with optional fix mode. Import from `typesecure/node`.
+- `scanDirectory(paths, options)` scans recursively with extension filters, baseline diff, and block findings. Import from `typesecure/node`.
 - `createBaseline(findings)`, `serializeBaseline(...)`, `parseBaseline(...)`, `applyBaselineDiff(...)`.
 
 Detector packs:
