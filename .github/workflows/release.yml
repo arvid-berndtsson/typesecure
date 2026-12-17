@@ -1,0 +1,91 @@
+name: Release (bump version)
+
+# Run this manually from the Actions tab to cut a release:
+# it bumps the version in package.json and jsr.json, commits to main,
+# tags it, creates the GitHub release and starts the publish workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump"
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+
+permissions:
+  contents: write # push the version commit and tag, create the release
+  actions: write # start publish.yml (releases created with GITHUB_TOKEN do not trigger it)
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Bump version
+        id: bump
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          NEW_VERSION=$(node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const [maj, min, pat] = pkg.version.split(".").map(Number);
+            const next = {
+              major: [maj + 1, 0, 0],
+              minor: [maj, min + 1, 0],
+              patch: [maj, min, pat + 1],
+            }[process.env.BUMP];
+            if (!next) throw new Error("Unknown bump: " + process.env.BUMP);
+            const version = next.join(".");
+            for (const f of ["package.json", "jsr.json"]) {
+              const j = JSON.parse(fs.readFileSync(f, "utf8"));
+              j.version = version;
+              fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+            }
+            console.log(version);
+          ')
+          if git rev-parse -q --verify "refs/tags/v$NEW_VERSION" >/dev/null; then
+            echo "Tag v$NEW_VERSION already exists."
+            exit 1
+          fi
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Commit, tag and push
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json jsr.json
+          git commit -m "chore(release): v$VERSION"
+          git tag "v$VERSION"
+          git push origin HEAD:main "v$VERSION"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: gh release create "v$VERSION" --title "v$VERSION" --generate-notes
+
+      - name: Start publish workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: gh workflow run publish.yml --ref "v$VERSION"
