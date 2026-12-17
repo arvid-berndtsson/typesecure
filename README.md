@@ -27,11 +27,17 @@ You “type” your data as `public | pii | secret | token | credential`, and `t
 - **You need production-grade crypto primitives**. Use well-reviewed, purpose-built libraries and treat crypto carefully.
 - **You only want compile-time types with zero runtime behavior**. `typesecure` deliberately includes runtime checks/redaction.
 
+## Overview
+
+![typesecure overview: the problem it solves, what you can do with it, safe defaults and a quick start](docs/overview.png)
+
+Editable source: [`docs/overview.excalidraw`](docs/overview.excalidraw).
+
 ## Architecture
 
-![typesecure architecture: module layers, runtime flow and scan flow](docs/architecture.png)
+![typesecure internals: module layers, runtime flow and scan flow](docs/architecture.png)
 
-The diagram covers the module layers, the classify → policy → redact → boundary runtime flow, and the CLI scan flow. An editable version is in [`docs/architecture.excalidraw`](docs/architecture.excalidraw).
+Editable source: [`docs/architecture.excalidraw`](docs/architecture.excalidraw).
 
 ## Installation
 
