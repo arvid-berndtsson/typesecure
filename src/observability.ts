@@ -7,6 +7,7 @@ import {
 } from "./policy";
 import { redact, type RedactOptions } from "./redaction";
 
+/** The deployment environment, used to pick telemetry defaults. */
 export type EnvironmentTier =
   | "production"
   | "staging"
@@ -14,14 +15,17 @@ export type EnvironmentTier =
   | "development"
   | "unknown";
 
+/** How much telemetry is recorded: `off`, `minimal`, `standard` or `incident`. */
 export type TelemetryMode = "off" | "minimal" | "standard" | "incident";
 
+/** Azure-specific telemetry settings. */
 export type AzureTelemetryConfig = Readonly<{
   enabled: boolean;
   disableDetailedLogsInNonProduction: boolean;
   immutableArchiveEnabled: boolean;
 }>;
 
+/** State of incident mode, which turns on full detail while an incident is investigated. */
 export type IncidentMode = Readonly<{
   enabled: boolean;
   expiresAt?: number;
@@ -29,6 +33,7 @@ export type IncidentMode = Readonly<{
   enabledBy?: string;
 }>;
 
+/** Settings for the telemetry recorder. */
 export type TelemetryConfig = Readonly<{
   environment: EnvironmentTier;
   loggingEnabled: boolean;
@@ -39,6 +44,7 @@ export type TelemetryConfig = Readonly<{
   azure: AzureTelemetryConfig;
 }>;
 
+/** Input for turning on incident mode; set a duration or an absolute expiry. */
 export type IncidentModeInput = Readonly<{
   durationMs?: number;
   reason?: string;
@@ -46,6 +52,7 @@ export type IncidentModeInput = Readonly<{
   expiresAt?: number;
 }>;
 
+/** Request details attached to telemetry events (trace id, actor, source IP, route, ...). */
 export type EventContext = Readonly<{
   traceId: string;
   correlationId?: string;
@@ -58,6 +65,7 @@ export type EventContext = Readonly<{
   instanceId?: string;
 }>;
 
+/** Telemetry event recorded for a policy decision. */
 export type PolicyTelemetryEvent = Readonly<{
   eventType: "policy.decision";
   at: number;
@@ -81,6 +89,7 @@ export type PolicyTelemetryEvent = Readonly<{
   redactedPayload?: unknown;
 }>;
 
+/** Telemetry event for a security-relevant occurrence, such as a failed login. */
 export type SecurityEvent = Readonly<{
   eventType: "security.event";
   at: number;
@@ -100,27 +109,52 @@ export type SecurityEvent = Readonly<{
   details?: unknown;
 }>;
 
+/** Any event written to a {@linkcode TelemetrySink}. */
 export type TelemetryEvent = PolicyTelemetryEvent | SecurityEvent;
 
+/** A destination for telemetry events (console, memory, Azure Application Insights, your own). */
 export interface TelemetrySink {
+  /**
+   * Receives one event. May be synchronous or asynchronous.
+   *
+   * @param event The event to write.
+   */
   write(event: TelemetryEvent): void | Promise<void>;
 }
 
+/** A {@linkcode TelemetrySink} that keeps events in an array, handy for tests. */
 export class InMemoryTelemetrySink implements TelemetrySink {
+  /** The events written so far, in order. */
   public readonly events: TelemetryEvent[] = [];
 
+  /**
+   * Stores the event in memory.
+   *
+   * @param event The event to store.
+   */
   write(event: TelemetryEvent): void {
     this.events.push(event);
   }
 }
 
+/** A {@linkcode TelemetrySink} that writes events as JSON lines to a console-like logger. */
 export class ConsoleTelemetrySink implements TelemetrySink {
   private readonly logger: Pick<Console, "info" | "warn" | "error">;
 
+  /**
+   * Creates the sink.
+   *
+   * @param logger Where events are written. Defaults to `console`.
+   */
   constructor(logger: Pick<Console, "info" | "warn" | "error"> = console) {
     this.logger = logger;
   }
 
+  /**
+   * Writes the event as JSON. High and critical security events go to `error`, medium ones to `warn` and the rest to `info`.
+   *
+   * @param event The event to write.
+   */
   write(event: TelemetryEvent): void {
     const json = JSON.stringify(event);
     if (event.eventType === "security.event") {
@@ -137,17 +171,20 @@ export class ConsoleTelemetrySink implements TelemetrySink {
   }
 }
 
+/** The event shape sent to Application Insights. */
 export type AzureAppInsightsTrackEventInput = Readonly<{
   name: string;
   properties?: Record<string, string>;
   measurements?: Record<string, number>;
 }>;
 
+/** The subset of the Application Insights client that typesecure needs. */
 export type AzureApplicationInsightsClient = Readonly<{
   trackEvent(event: AzureAppInsightsTrackEventInput): void;
   flush?: (options?: { callback?: () => void }) => void;
 }>;
 
+/** Options for {@linkcode createAzureApplicationInsightsSink}. */
 export type AzureAppInsightsSinkOptions = Readonly<{
   eventNamePrefix?: string;
   dryRun?: boolean;
@@ -157,6 +194,13 @@ export type AzureAppInsightsSinkOptions = Readonly<{
   ) => void;
 }>;
 
+/**
+ * Creates a {@linkcode TelemetrySink} that sends events to Azure Application Insights.
+ *
+ * @param client An Application Insights client.
+ * @param options Event name prefix, dry-run mode and an emit hook.
+ * @returns The sink.
+ */
 export function createAzureApplicationInsightsSink(
   client: AzureApplicationInsightsClient,
   options?: AzureAppInsightsSinkOptions,
@@ -193,8 +237,10 @@ type TelemetryDeps = Readonly<{
   random?: () => number;
 }>;
 
+/** What to do when a sink throws: `ignore` it or `throw` the error. */
 export type SinkFailureMode = "ignore" | "throw";
 
+/** Details passed to `onSinkError` when a sink fails. */
 export type TelemetrySinkErrorContext = Readonly<{
   phase: "audit" | "log";
   sinkIndex: number;
@@ -203,10 +249,12 @@ export type TelemetrySinkErrorContext = Readonly<{
   error: unknown;
 }>;
 
+/** Loads telemetry configuration dynamically, for example from a remote store. */
 export type TelemetryConfigProvider = Readonly<{
   loadConfig: () => TelemetryConfig | Promise<TelemetryConfig>;
 }>;
 
+/** Settings checked by {@linkcode assessAzureReadiness}. */
 export type AzureReadinessAssessmentInput = Readonly<{
   appInsightsConnectionString?: string;
   logAnalyticsWorkspaceId?: string;
@@ -219,11 +267,19 @@ export type AzureReadinessAssessmentInput = Readonly<{
   dynamicConfigEnabled?: boolean;
 }>;
 
+/** Result of {@linkcode assessAzureReadiness}: whether Azure logging is ready, and what is missing. */
 export type AzureReadinessAssessment = Readonly<{
   ready: boolean;
   issues: string[];
 }>;
 
+/**
+ * Checks whether an Azure logging setup meets the recommended baseline
+ * (connection strings, ingestion rules, retention, alerts, immutable archive).
+ *
+ * @param input The configured Azure settings.
+ * @returns Whether it is ready and a list of issues.
+ */
 export function assessAzureReadiness(
   input: AzureReadinessAssessmentInput,
 ): AzureReadinessAssessment {
@@ -375,6 +431,12 @@ function buildEventContext(
   };
 }
 
+/**
+ * Returns the default telemetry configuration for an environment.
+ *
+ * @param environment The deployment environment.
+ * @returns The {@linkcode TelemetryConfig}.
+ */
 export function defaultTelemetryConfig(
   environment: EnvironmentTier,
 ): TelemetryConfig {
@@ -398,6 +460,13 @@ export function defaultTelemetryConfig(
   };
 }
 
+/**
+ * Builds a telemetry configuration from environment variables
+ * (such as `TYPESECURE_ENV`, `NODE_ENV` and `TYPESECURE_INCIDENT_MODE`).
+ *
+ * @param env A map of environment variables, usually `process.env`.
+ * @returns The {@linkcode TelemetryConfig}.
+ */
 export function telemetryConfigFromEnv(
   env: Record<string, string | undefined>,
 ): TelemetryConfig {
@@ -464,8 +533,19 @@ export function telemetryConfigFromEnv(
   };
 }
 
+/** The recorder returned by {@linkcode createTelemetryRecorder}. */
 export type TelemetryRecorder = ReturnType<typeof createTelemetryRecorder>;
 
+/**
+ * Creates a recorder that logs policy decisions and security events to your sinks.
+ *
+ * The recorder redacts payloads, honors the current {@linkcode TelemetryMode} and
+ * can switch to incident mode for full detail.
+ *
+ * @param config The telemetry configuration.
+ * @param options Sinks, redaction settings, failure handling and a config provider.
+ * @returns The recorder.
+ */
 export function createTelemetryRecorder(
   config: TelemetryConfig,
   options?: Readonly<{
@@ -699,6 +779,7 @@ export function createTelemetryRecorder(
   };
 }
 
+/** Activity summary for one actor, IP address or session during an incident. */
 export type IncidentSubjectSummary = Readonly<{
   actorId?: string;
   sourceIp?: string;
@@ -710,6 +791,7 @@ export type IncidentSubjectSummary = Readonly<{
   securityEventCount: number;
 }>;
 
+/** Incident overview built by {@linkcode buildIncidentForensicsSummary}. */
 export type IncidentForensicsSummary = Readonly<{
   generatedAt: number;
   totalEvents: number;
@@ -719,8 +801,10 @@ export type IncidentForensicsSummary = Readonly<{
   topActors: Array<Readonly<{ actorId: string; count: number }>>;
 }>;
 
+/** How serious an alert is: `low`, `medium`, `high` or `critical`. */
 export type AlertSeverity = "low" | "medium" | "high" | "critical";
 
+/** An alert raised by {@linkcode detectTelemetryAlerts}. */
 export type TelemetryAlert = Readonly<{
   name:
     | "policy.denied_spike_by_ip"
@@ -736,6 +820,7 @@ export type TelemetryAlert = Readonly<{
   reason: string;
 }>;
 
+/** Windows and thresholds for {@linkcode detectTelemetryAlerts}. */
 export type AlertRules = Readonly<{
   windowMs?: number;
   deniedPolicyDecisionsPerIpThreshold?: number;
@@ -779,6 +864,13 @@ function isAuthFailedEvent(event: TelemetryEvent): boolean {
   return /(auth|login)\.failed|credential\.stuffing/i.test(event.name);
 }
 
+/**
+ * Summarizes telemetry events per actor, IP and session for incident review.
+ *
+ * @param events The events to summarize.
+ * @param options Generation time and the maximum number of subjects.
+ * @returns An {@linkcode IncidentForensicsSummary}.
+ */
 export function buildIncidentForensicsSummary(
   events: readonly TelemetryEvent[],
   options?: Readonly<{
@@ -862,6 +954,14 @@ export function buildIncidentForensicsSummary(
   };
 }
 
+/**
+ * Looks for suspicious patterns in telemetry events, such as spikes of denied
+ * policy decisions or failed logins from one IP address.
+ *
+ * @param events The events to analyze.
+ * @param rules Window and threshold overrides.
+ * @returns The alerts that were triggered.
+ */
 export function detectTelemetryAlerts(
   events: readonly TelemetryEvent[],
   rules?: AlertRules,
