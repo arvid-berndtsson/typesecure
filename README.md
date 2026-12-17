@@ -27,6 +27,12 @@ You “type” your data as `public | pii | secret | token | credential`, and `t
 - **You need production-grade crypto primitives**. Use well-reviewed, purpose-built libraries and treat crypto carefully.
 - **You only want compile-time types with zero runtime behavior**. `typesecure` deliberately includes runtime checks/redaction.
 
+## Architecture
+
+![typesecure architecture: module layers, runtime flow and scan flow](docs/architecture.png)
+
+The diagram covers the module layers, the classify → policy → redact → boundary runtime flow, and the CLI scan flow. An editable version is in [`docs/architecture.excalidraw`](docs/architecture.excalidraw).
+
 ## Installation
 
 Requires Node.js `>=18.18.0`.
