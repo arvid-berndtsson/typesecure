@@ -64,19 +64,15 @@ export function reveal<T>(value: Classified<DataClassification, T>): T {
 
 const NonEmptyString: z.ZodString = z.string().min(1);
 
-export const PublicStringSchema: z.ZodType<PublicString, z.ZodTypeDef, string> =
+export const PublicStringSchema: z.ZodType<PublicString, string> =
   NonEmptyString.transform((v): PublicString => makeClassified("public", v));
-export const PIIStringSchema: z.ZodType<PIIString, z.ZodTypeDef, string> =
+export const PIIStringSchema: z.ZodType<PIIString, string> =
   NonEmptyString.transform((v): PIIString => makeClassified("pii", v));
-export const SecretStringSchema: z.ZodType<SecretString, z.ZodTypeDef, string> =
+export const SecretStringSchema: z.ZodType<SecretString, string> =
   NonEmptyString.transform((v): SecretString => makeClassified("secret", v));
-export const TokenStringSchema: z.ZodType<TokenString, z.ZodTypeDef, string> =
+export const TokenStringSchema: z.ZodType<TokenString, string> =
   NonEmptyString.transform((v): TokenString => makeClassified("token", v));
-export const CredentialStringSchema: z.ZodType<
-  CredentialString,
-  z.ZodTypeDef,
-  string
-> = NonEmptyString.transform(
+export const CredentialStringSchema: z.ZodType<CredentialString, string> = NonEmptyString.transform(
   (v): CredentialString => makeClassified("credential", v),
 );
 
