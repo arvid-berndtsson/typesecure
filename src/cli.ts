@@ -9,7 +9,7 @@ import {
   type DataClassification,
   type DetectorPack,
   type FixMode,
-} from "./index";
+} from "./node";
 
 type CliOptions = Readonly<{
   command: "scan";

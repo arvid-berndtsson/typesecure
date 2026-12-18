@@ -1,3 +1,7 @@
 #!/usr/bin/env node
 
-require("../dist/cli.js");
+const { runScanCli } = require("../dist/cli.js");
+
+runScanCli(process.argv.slice(2)).then((code) => {
+  process.exitCode = code;
+});

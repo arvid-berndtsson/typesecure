@@ -9,7 +9,7 @@ import {
   scanDirectory,
   scanFile,
   scanText,
-} from "../../src";
+} from "../../src/node";
 import { runScanCli } from "../../src/cli";
 import { createEnronSubsetFixture, sampleEnronEmails } from "./helpers";
 
